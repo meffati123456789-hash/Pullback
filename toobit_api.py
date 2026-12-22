@@ -17,11 +17,10 @@ def symbol_candidates(sym: str) -> list[str]:
             f"{raw_base}-SWAP-{quote}",
             f"{raw_base}{quote}",
         ])
-    # حذف تکراری با حفظ ترتیب
     return list(dict.fromkeys(candidates))
 
 
-def fetch_klines(sym: str, interval: str = "4h", limit: int = 120) -> list[list[float]]:
+def fetch_klines(sym: str, interval: str = "1h", limit: int = 120) -> list[list[float]]:
     last_error = None
 
     for candidate in symbol_candidates(sym):
@@ -65,4 +64,3 @@ def fetch_klines(sym: str, interval: str = "4h", limit: int = 120) -> list[list[
     if last_error is not None:
         raise last_error
     return []
-    
