@@ -3,7 +3,12 @@ import requests
 from analyzer import PullbackSignal
 
 
-def send_notification(report: dict, topic: str = "Pullback", server: str = "https://ntfy.sh", token: str = "") -> str:
+def send_notification(
+    report: dict,
+    topic: str = "Pullback",
+    server: str = "https://ntfy.sh",
+    token: str = "",
+) -> str:
     report = report or {}
     signal = report.get("signal") or {}
     targets = signal.get("targets") or []
@@ -14,6 +19,7 @@ def send_notification(report: dict, topic: str = "Pullback", server: str = "http
     direction = str(signal.get("direction") or "SIGNAL").replace("\r", " ").replace("\n", " ")
 
     text = (
+        f"Pullback Alert\n"
         f"{report.get('symbol')} {report.get('interval')}\n"
         f"زمان: {report.get('last_candle_time_utc')}\n"
         f"جهت: {signal.get('direction', 'N/A')}\n"
@@ -26,20 +32,23 @@ def send_notification(report: dict, topic: str = "Pullback", server: str = "http
     )
 
     headers = {
-        "Title": f"{symbol} {direction}",
+        "Title": f"Pullback | {symbol} {direction}",
         "Tags": "chart_with_upwards_trend",
         "Priority": "default",
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"
 
+    url = f"{server.rstrip('/')}/{topic.strip()}"
+
     try:
         response = requests.post(
-            f"{server.rstrip('/')}/{topic.strip()}",
+            url,
             data=text.encode("utf-8"),
             headers=headers,
             timeout=20,
         )
+        print(f"[ntfy] {url} -> {response.status_code} | {response.text[:200]}")
         if response.status_code >= 300:
             return f"Notify HTTP error: {response.status_code} - {response.text[:300]}"
         return "Notification sent."
