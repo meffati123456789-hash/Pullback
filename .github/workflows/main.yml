@@ -2,7 +2,7 @@ name: Toobit 4H Pullback
 
 on:
   schedule:
-    - cron: "5 */4 * * *"
+    - cron: "5 * * * *"
   workflow_dispatch:
 
 jobs:
