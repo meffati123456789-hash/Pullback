@@ -19,11 +19,13 @@ SYMBOLS = [
     "SOL/USDT:USDT",
     "DOGE/USDT:USDT",
     "XRP/USDT:USDT",
+    "TON/USDT:USDT",
     "ADA/USDT:USDT",
     "SUI/USDT:USDT",
     "1000SHIB/USDT:USDT",
     "LTC/USDT:USDT",
 ]
+
 
 # پارامترهای استراتژی پولبک
 EMA_FAST = 20
