@@ -1,18 +1,19 @@
-import os
+# config.py
+TOOBIT_BASE_URL = "https://api.toobit.com"
+TOOBIT_KLINES_PATH = "/quote/v1/klines"
 
-# تنظیمات ntfy (فقط تاپیک Pullback)
-NTFY_SERVER = os.getenv("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
-NTFY_TOPIC = os.getenv("NTFY_TOPIC", "Pullback")
-NTFY_TOKEN = os.getenv("NTFY_TOKEN", "")
-
-# تنظیمات صرافی و تایم‌فریم
-EXCHANGE_ID = "toobit"
-DEFAULT_MARKET_TYPE = "swap"
 TIMEFRAME = "4h"
-CANDLE_LIMIT = 150
-CHECK_INTERVAL_SECONDS = 300
+CANDLE_LIMIT = 120
 
-# جفت‌ارزهای فیوچرز کوپن[span_0](start_span)[span_0](end_span)
+EMA_FAST = 20
+EMA_TREND = 50
+RSI_PERIOD = 14
+RSI_BULL_MIN = 40.0
+RSI_BULL_MAX = 65.0
+RSI_BEAR_MIN = 35.0
+RSI_BEAR_MAX = 60.0
+PULLBACK_TOLERANCE = 0.008
+
 SYMBOLS = [
     "BTC/USDT:USDT",
     "ETH/USDT:USDT",
@@ -26,13 +27,5 @@ SYMBOLS = [
     "LTC/USDT:USDT",
 ]
 
-
-# پارامترهای استراتژی پولبک
-EMA_FAST = 20
-EMA_TREND = 50
-RSI_PERIOD = 14
-RSI_BULL_MIN = 38.0
-RSI_BULL_MAX = 52.0
-RSI_BEAR_MIN = 48.0
-RSI_BEAR_MAX = 62.0
-PULLBACK_TOLERANCE = 0.012
+NTFY_SERVER = "https://ntfy.sh"
+NTFY_TOPIC = "Pullback"
