@@ -1,96 +1,79 @@
 import time
+import ccxt
 
-from analyzer import calculate_indicators
-from candlesticks import detect_candlestick_patterns
-from data_fetcher import fetch_klines
-from data_quality import check_data_quality
-from market_structure import detect_market_structure
-from notify import send_notification
-from signal_generator import generate_trading_signal
-
-COUPON_SYMBOLS = [
-    "BTC-SWAP-USDT",
-    "ETH-SWAP-USDT",
-    "SOL-SWAP-USDT",
-    "DOGE-SWAP-USDT",
-    "XRP-SWAP-USDT",
-    "GRAM-SWAP-USDT",
-    "ADA-SWAP-USDT",
-    "SUI-SWAP-USDT",
-    "1000SHIB-SWAP-USDT",
-    "LTC-SWAP-USDT",
-]
-
-MIN_SCORE = 75.0
-MAX_ALERTS = 3
+from analyzer import detect_4h_pullback
+from config import (
+    BOT_TOKEN,
+    CANDLE_LIMIT,
+    CHAT_ID,
+    CHECK_INTERVAL_SECONDS,
+    EMA_FAST,
+    EMA_TREND,
+    PULLBACK_TOLERANCE,
+    RSI_BEAR_MAX,
+    RSI_BEAR_MIN,
+    RSI_BULL_MAX,
+    RSI_BULL_MIN,
+    RSI_PERIOD,
+    SYMBOLS,
+    TIMEFRAME,
+    TOPIC_NAME,
+    TOPIC_THREAD_ID,
+)
+from notifier import TelegramTopicNotifier
 
 
-def analyze_symbol(symbol: str, interval: str = "1h", limit: int = 300):
-    df = fetch_klines(symbol=symbol, interval=interval, limit=limit)
-    quality = check_data_quality(df)
-    if quality["status"] == "ERROR":
-        return None, f"{symbol}: data quality ERROR"
-
-    analyzed, latest = calculate_indicators(df)
-    valid = analyzed.dropna(subset=["analysis_close"])
-    if len(valid) < 50:
-        return None, f"{symbol}: not enough valid rows"
-
-    structure = detect_market_structure(valid.tail(200).reset_index(drop=True))
-    patterns = detect_candlestick_patterns(valid.tail(200).reset_index(drop=True))
-    signal = generate_trading_signal(
-        latest=latest.to_dict(),
-        structure=structure,
-        patterns=patterns,
-        quality=quality,
+def run() -> None:
+    exchange = ccxt.binance({"enableRateLimit": True})
+    notifier = TelegramTopicNotifier(
+        bot_token=BOT_TOKEN,
+        chat_id=CHAT_ID,
+        topic_name=TOPIC_NAME,
+        thread_id=TOPIC_THREAD_ID,
     )
 
-    return {
-        "symbol": symbol,
-        "interval": interval,
-        "data_source": "Toobit",
-        "last_candle_time_utc": str(latest["timestamp"]),
-        "signal": signal,
-    }, None
+    # کلید: (symbol, side) -> آخرین timestamp کندل ارسال‌شده
+    sent_cache: dict[tuple[str, str], int] = {}
 
+    print(f"Started 4H Pullback scanner -> Topic: {TOPIC_NAME} (thread_id={TOPIC_THREAD_ID})")
 
-def main():
-    interval = "1h"
-    limit = 300
-    candidates = []
-    errors = []
+    while True:
+        for symbol in SYMBOLS:
+            try:
+                ohlcv = exchange.fetch_ohlcv(symbol, timeframe=TIMEFRAME, limit=CANDLE_LIMIT)
+                if not ohlcv or len(ohlcv) < 3:
+                    continue
 
-    for symbol in COUPON_SYMBOLS:
-        try:
-            report, err = analyze_symbol(symbol=symbol, interval=interval, limit=limit)
-            if err:
-                errors.append(err)
-                continue
+                closed_candle_ts = int(ohlcv[-2][0])
 
-            signal = report["signal"]
-            direction = signal.get("direction")
-            score = float(signal.get("score") or 0.0)
-            print(f"{symbol} | {direction} | score={score}")
+                signal = detect_4h_pullback(
+                    symbol=symbol,
+                    ohlcv=ohlcv,
+                    timeframe=TIMEFRAME,
+                    ema_fast=EMA_FAST,
+                    ema_trend=EMA_TREND,
+                    rsi_period=RSI_PERIOD,
+                    rsi_bull_min=RSI_BULL_MIN,
+                    rsi_bull_max=RSI_BULL_MAX,
+                    rsi_bear_min=RSI_BEAR_MIN,
+                    rsi_bear_max=RSI_BEAR_MAX,
+                    tolerance=PULLBACK_TOLERANCE,
+                )
 
-            if direction in ("LONG", "SHORT") and score >= MIN_SCORE:
-                candidates.append(report)
-        except Exception as exc:
-            errors.append(f"{symbol}: {type(exc).__name__}: {exc}")
-        time.sleep(0.15)
+                if signal is not None:
+                    cache_key = (symbol, signal.side)
+                    if sent_cache.get(cache_key) != closed_candle_ts:
+                        ok = notifier.send_pullback_alert(signal, closed_candle_ts)
+                        if ok:
+                            sent_cache[cache_key] = closed_candle_ts
+                            print(f"[SENT] {symbol} {signal.side} @ {signal.price}")
 
-    candidates.sort(key=lambda r: float(r["signal"].get("score") or 0.0), reverse=True)
+            except Exception as exc:
+                print(f"[Error] {symbol}: {exc}")
 
-    sent_count = 0
-    for report in candidates[:MAX_ALERTS]:
-        status = send_notification(report)
-        print(f"NOTIFY ({report['symbol']}): {status}")
-        sent_count += 1
-
-    if errors:
-        print(f"Errors ({len(errors)}): " + " ; ".join(errors))
-    print(f"Done. Alerts sent: {sent_count}/{len(candidates)}")
+        time.sleep(CHECK_INTERVAL_SECONDS)
 
 
 if __name__ == "__main__":
-    main()
+    run()
     
