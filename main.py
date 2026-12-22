@@ -3,12 +3,13 @@ import ccxt
 
 from analyzer import detect_4h_pullback
 from config import (
-    BOT_TOKEN,
     CANDLE_LIMIT,
-    CHAT_ID,
     CHECK_INTERVAL_SECONDS,
     EMA_FAST,
     EMA_TREND,
+    NTFY_SERVER,
+    NTFY_TOKEN,
+    NTFY_TOPIC,
     PULLBACK_TOLERANCE,
     RSI_BEAR_MAX,
     RSI_BEAR_MIN,
@@ -17,25 +18,20 @@ from config import (
     RSI_PERIOD,
     SYMBOLS,
     TIMEFRAME,
-    TOPIC_NAME,
-    TOPIC_THREAD_ID,
 )
-from notifier import TelegramTopicNotifier
+from notifier import NtfyNotifier
 
 
 def run() -> None:
     exchange = ccxt.binance({"enableRateLimit": True})
-    notifier = TelegramTopicNotifier(
-        bot_token=BOT_TOKEN,
-        chat_id=CHAT_ID,
-        topic_name=TOPIC_NAME,
-        thread_id=TOPIC_THREAD_ID,
+    notifier = NtfyNotifier(
+        server=NTFY_SERVER,
+        topic=NTFY_TOPIC,
+        token=NTFY_TOKEN,
     )
 
-    # کلید: (symbol, side) -> آخرین timestamp کندل ارسال‌شده
     sent_cache: dict[tuple[str, str], int] = {}
-
-    print(f"Started 4H Pullback scanner -> Topic: {TOPIC_NAME} (thread_id={TOPIC_THREAD_ID})")
+    print(f"Started 4H Pullback scanner -> ntfy topic: '{NTFY_TOPIC}'")
 
     while True:
         for symbol in SYMBOLS:
@@ -63,8 +59,7 @@ def run() -> None:
                 if signal is not None:
                     cache_key = (symbol, signal.side)
                     if sent_cache.get(cache_key) != closed_candle_ts:
-                        ok = notifier.send_pullback_alert(signal, closed_candle_ts)
-                        if ok:
+                        if notifier.send_pullback_alert(signal, closed_candle_ts):
                             sent_cache[cache_key] = closed_candle_ts
                             print(f"[SENT] {symbol} {signal.side} @ {signal.price}")
 
