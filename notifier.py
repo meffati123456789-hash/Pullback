@@ -9,7 +9,7 @@ class NtfyNotifier:
 
     def send_pullback_alert(self, signal: PullbackSignal, candle_ts: int) -> bool:
         side_label = "LONG" if signal.side == "LONG" else "SHORT"
-        title = f"Pullback {side_label} | {signal.symbol} ({signal.timeframe})"
+        title = f"Toobit Pullback {side_label} | {signal.symbol} ({signal.timeframe})"
 
         body = (
             f"Price: {signal.price:.6f}\n"
@@ -22,7 +22,7 @@ class NtfyNotifier:
         headers = {
             "Title": title.encode("utf-8"),
             "Priority": "high" if signal.side == "LONG" else "default",
-            "Tags": f"chart_with_upwards_trend,{signal.side.lower()},4h",
+            "Tags": f"toobit,{signal.side.lower()},4h",
         }
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -32,3 +32,4 @@ class NtfyNotifier:
             print(f"[ntfy Error] {resp.status_code}: {resp.text}")
             return False
         return True
+        
