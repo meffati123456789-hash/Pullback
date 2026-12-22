@@ -20,33 +20,13 @@ jobs:
         run: |
           python - <<'EOF'
           import ccxt
-          import main
 
           ex = ccxt.toobit({
               "enableRateLimit": True,
               "options": {"defaultType": "swap"},
           })
-          syms = main.resolve_symbols(ex, main.SYMBOLS)
-          n = main.NtfyNotifier(main.NTFY_SERVER, main.NTFY_TOPIC, main.NTFY_TOKEN)
-
-          for sym in syms:
-              ohlcv = ex.fetch_ohlcv(sym, timeframe=main.TIMEFRAME, limit=main.CANDLE_LIMIT)
-              if not ohlcv or len(ohlcv) < 3:
-                  continue
-              s = main.detect_4h_pullback(
-                  sym,
-                  ohlcv,
-                  timeframe=main.TIMEFRAME,
-                  ema_fast=main.EMA_FAST,
-                  ema_trend=main.EMA_TREND,
-                  rsi_period=main.RSI_PERIOD,
-                  rsi_bull_min=main.RSI_BULL_MIN,
-                  rsi_bull_max=main.RSI_BULL_MAX,
-                  rsi_bear_min=main.RSI_BEAR_MIN,
-                  rsi_bear_max=main.RSI_BEAR_MAX,
-                  tolerance=main.PULLBACK_TOLERANCE,
-              )
-              if s is not None:
-                  n.send_pullback_alert(s, int(ohlcv[-2][0]))
+          markets = ex.load_markets()
+          print("GRAM matches:", [s for s in markets if "GRAM" in s])
+          print("SHIB matches:", [s for s in markets if "SHIB" in s])
           EOF
           
