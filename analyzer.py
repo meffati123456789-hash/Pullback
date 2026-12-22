@@ -47,7 +47,7 @@ def detect_4h_pullback(
     df = pd.DataFrame(
         ohlcv, columns=["timestamp", "open", "high", "low", "close", "volume"]
     )
-    # استفاده از کندل‌های تثبیت‌شده (حذف کندل در حال باز شدن)
+    # فقط کندل‌های تثبیت‌شده
     df = df.iloc[:-1].copy()
     if len(df) < ema_trend + 3:
         return None
@@ -106,8 +106,13 @@ def detect_4h_pullback(
             reason="روند نزولی + اصلاح به محدوده EMA20/50 + کندل تایید برگشت",
         )
 
-    # اگر کندل قبلی پولبک را زده و کندل فعلی تازه تایید داده
-    if float(prev["low"]) <= float(prev["ema_fast"]) * (1 + tolerance) and uptrend and bull_rejection and rsi_bull_ok:
+    # تایید خروج در کندل بعد از پولبک
+    if (
+        float(prev["low"]) <= float(prev["ema_fast"]) * (1 + tolerance)
+        and uptrend
+        and bull_rejection
+        and rsi_bull_ok
+    ):
         return PullbackSignal(
             symbol=symbol,
             timeframe=timeframe,
@@ -119,7 +124,12 @@ def detect_4h_pullback(
             reason="تایید خروج از پولبک صعودی روی 4H",
         )
 
-    if float(prev["high"]) >= float(prev["ema_fast"]) * (1 - tolerance) and downtrend and bear_rejection and rsi_bear_ok:
+    if (
+        float(prev["high"]) >= float(prev["ema_fast"]) * (1 - tolerance)
+        and downtrend
+        and bear_rejection
+        and rsi_bear_ok
+    ):
         return PullbackSignal(
             symbol=symbol,
             timeframe=timeframe,
