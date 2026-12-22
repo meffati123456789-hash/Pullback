@@ -1,0 +1,20 @@
+name: Toobit 4H Pullback
+
+on:
+  schedule:
+    - cron: "5 */4 * * *"
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - env:
+          NTFY_TOPIC: Pullback
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+        run: python -c "import main, ccxt; ex = ccxt.toobit({'enableRateLimit': True, 'options': {'defaultType': 'swap'}}); syms = main.resolve_symbols(ex, main.SYMBOLS); n = main.NtfyNotifier(main.NTFY_SERVER, main.NTFY_TOPIC, main.NTFY_TOKEN); [n.send_pullback_alert(s, int(o[-2][0])) for sym in syms for o in [ex.fetch_ohlcv(sym, timeframe=main.TIMEFRAME, limit=main.CANDLE_LIMIT)] if o and len(o) >= 3 for s in [main.detect_4h_pullback(sym, o, timeframe=main.TIMEFRAME, ema_fast=main.EMA_FAST, ema_trend=main.EMA_TREND, rsi_period=main.RSI_PERIOD, rsi_bull_min=main.RSI_BULL_MIN, rsi_bull_max=main.RSI_BULL_MAX, rsi_bear_min=main.RSI_BEAR_MIN, rsi_bear_max=main.RSI_BEAR_MAX, tolerance=main.PULLBACK_TOLERANCE)] if s]"
