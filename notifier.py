@@ -1,40 +1,54 @@
-# notifier.py
+from datetime import datetime, timezone
 import requests
-from analyzer import PullbackSignal
+from analyzer import RsiSignal
+
+
+def format_ts_utc(ts_ms: int | str) -> str:
+    try:
+        val = float(ts_ms)
+        sec = val / 1000 if val > 1e12 else val
+        return datetime.fromtimestamp(sec, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except Exception:
+        return str(ts_ms)
+
+
+def format_price(price: float) -> str:
+    if price >= 100:
+        return f"{price:.2f}"
+    if price >= 1:
+        return f"{price:.4f}"
+    return f"{price:.6f}"
 
 
 def send_notification(
     report: dict,
-    topic: str = "Pullback",
+    topic: str = "rsi",
     server: str = "https://ntfy.sh",
     token: str = "",
 ) -> str:
     report = report or {}
     signal = report.get("signal") or {}
-    targets = signal.get("targets") or []
-    targets_str = ", ".join(str(t) for t in targets) if targets else "N/A"
-    reasons = "\n".join(f"- {r}" for r in (signal.get("reasons") or [])[:6])
 
     symbol = str(report.get("symbol") or "SIGNAL").replace("\r", " ").replace("\n", " ")
     direction = str(signal.get("direction") or "SIGNAL").replace("\r", " ").replace("\n", " ")
+    tag = "chart_with_downwards_trend" if direction == "OVERBOUGHT" else "chart_with_upwards_trend"
 
     text = (
-        f"Pullback Alert\n"
+        f"RSI Extreme Alert\n"
         f"{report.get('symbol')} {report.get('interval')}\n"
-        f"زمان: {report.get('last_candle_time_utc')}\n"
+        f"زمان: {format_ts_utc(report.get('last_candle_time_utc', ''))}\n"
         f"جهت: {signal.get('direction', 'N/A')}\n"
-        f"ورود: {signal.get('entry', 'N/A')}\n"
-        f"استاپ: {signal.get('stop_loss', 'N/A')}\n"
-        f"اهداف: {targets_str}\n"
-        f"EMA20: {signal.get('ema20', 'N/A')} | EMA50: {signal.get('ema50', 'N/A')}\n"
+        f"قیمت: {signal.get('entry', 'N/A')}\n"
         f"RSI(14): {signal.get('rsi', 'N/A')}\n"
-        f"{reasons}"
+        f"ADX(14): {signal.get('adx', 'N/A')}\n"
+        f"واگرایی: {signal.get('divergence', 'ندارد')}\n"
+        f"{signal.get('reason', '')}"
     )
 
     headers = {
-        "Title": f"Pullback | {symbol} {direction}",
-        "Tags": "chart_with_upwards_trend",
-        "Priority": "default",
+        "Title": f"RSI | {symbol} {direction}",
+        "Tags": tag,
+        "Priority": "high",
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -57,25 +71,23 @@ def send_notification(
 
 
 class NtfyNotifier:
-    def __init__(self, server: str = "https://ntfy.sh", topic: str = "Pullback", token: str = ""):
+    def __init__(self, server: str = "https://ntfy.sh", topic: str = "rsi", token: str = ""):
         self.server = server.rstrip("/")
         self.topic = topic.strip()
         self.token = token.strip()
 
-    def send_pullback_alert(self, signal: PullbackSignal, candle_ts: int, interval: str = "4h") -> bool:
+    def send_rsi_alert(self, signal: RsiSignal, candle_ts: int, interval: str = "4h") -> bool:
         report = {
             "symbol": signal.symbol,
             "interval": interval,
             "last_candle_time_utc": candle_ts,
             "signal": {
                 "direction": signal.side,
-                "entry": f"{signal.price:.6f}",
-                "stop_loss": "N/A",
-                "targets": [],
-                "ema20": f"{signal.ema20:.6f}",
-                "ema50": f"{signal.ema50:.6f}",
+                "entry": format_price(signal.price),
                 "rsi": f"{signal.rsi:.2f}",
-                "reasons": [signal.reason],
+                "adx": f"{signal.adx:.2f}",
+                "divergence": signal.divergence or "ندارد",
+                "reason": signal.reason,
             },
         }
         status = send_notification(
@@ -88,3 +100,33 @@ class NtfyNotifier:
             print(status)
             return False
         return True
+
+    def send_summary(self, top5: list, divergences: list) -> bool:
+        lines = ["RSI 4H Summary - Top Extremes\n"]
+        for s in top5:
+            div = f" | {s.divergence}" if s.divergence else ""
+            lines.append(f"{s.symbol} | RSI:{s.rsi:.1f} | ADX:{s.adx:.1f} | {s.side}{div}")
+
+        if divergences:
+            lines.append("\nWith Divergence:")
+            for s in divergences:
+                lines.append(f"{s.symbol} | RSI:{s.rsi:.1f} | {s.side} | {s.divergence}")
+
+        text = "\n".join(lines)
+        headers = {
+            "Title": "RSI Bot - Top 5 + Divergences",
+            "Tags": "chart_with_upwards_trend",
+            "Priority": "high",
+        }
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+
+        url = f"{self.server}/{self.topic}"
+        try:
+            response = requests.post(url, data=text.encode("utf-8"), headers=headers, timeout=20)
+            print(f"[ntfy summary] {response.status_code}")
+            return response.status_code < 300
+        except Exception as e:
+            print(f"Summary notify failed: {e}")
+            return False
+            
