@@ -119,7 +119,6 @@ def detect_rsi_extreme(
         return None
 
     df = pd.DataFrame(ohlcv, columns=["timestamp", "open", "high", "low", "close", "volume"])
-    # حذف کندل باز احتمالی
     df = df.iloc[:-1].copy()
     if len(df) < max(rsi_period, adx_period, atr_period) + 5:
         return None
