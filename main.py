@@ -117,8 +117,8 @@ def run() -> None:
     if cache_updated:
         save_cache(sent_cache)
 
-    top_rsi = [sig for _, sig, _ in top_rsi_items]
-    top_div = [sig for _, sig, _ in top_div_items]
+    top_rsi = [sig for sig, _ in top_rsi_items]
+    top_div = [sig for sig, _ in top_div_items]
 
     if messages_sent < MAX_TOTAL_MESSAGES and (top_rsi or top_div or repeat_count > 0):
         notifier.send_summary(top_rsi, top_div, repeat_count)
@@ -129,4 +129,3 @@ def run() -> None:
 
 if __name__ == "__main__":
     run()
-    
