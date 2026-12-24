@@ -104,26 +104,39 @@ class NtfyNotifier:
             return False
         return True
 
-    def send_summary(self, top5: list[RsiSignal], repeat_count: int, divergences: list[RsiSignal]) -> bool:
-        lines = [f"RSI Top 5 Strongest | Repeat(no alert): {repeat_count}\n"]
+    def send_summary(
+        self,
+        top_rsi: list[RsiSignal],
+        top_div: list[RsiSignal],
+        repeat_count: int,
+    ) -> bool:
+        lines = [f"RSI Focus Summary | Repeat(no alert): {repeat_count}\n"]
 
-        for idx, s in enumerate(top5[:5], start=1):
-            div = f" | {s.divergence}" if s.divergence else ""
-            lines.append(
-                f"{idx}. {s.symbol} [{s.timeframe}] {s.side} | "
-                f"Score:{s.strength_score:.1f} | RSI:{s.rsi:.1f} | ADX:{s.adx:.1f}{div}"
-            )
+        lines.append("Top 2 RSI:")
+        if top_rsi:
+            for i, s in enumerate(top_rsi[:2], start=1):
+                lines.append(
+                    f"{i}. {s.symbol} [{s.timeframe}] {s.side} | "
+                    f"RSI:{s.rsi:.1f} | ADX:{s.adx:.1f} | Score:{s.strength_score:.1f}"
+                )
+        else:
+            lines.append("- None")
 
-        if divergences:
-            lines.append("\nTop Divergences:")
-            for s in divergences[:3]:
-                lines.append(f"- {s.symbol} [{s.timeframe}] {s.side} | {s.divergence} | Score:{s.strength_score:.1f}")
+        lines.append("\nTop 2 Divergence:")
+        if top_div:
+            for i, s in enumerate(top_div[:2], start=1):
+                lines.append(
+                    f"{i}. {s.symbol} [{s.timeframe}] {s.side} | "
+                    f"{s.divergence} | RSI:{s.rsi:.1f} | Score:{s.strength_score:.1f}"
+                )
+        else:
+            lines.append("- None")
 
         text = "\n".join(lines)
         headers = {
-            "Title": f"RSI Top 5 | Rep:{repeat_count}",
+            "Title": f"RSI 2+2 | Rep:{repeat_count}",
             "Tags": "chart_with_upwards_trend",
-            "Priority": "high" if top5 else "default",
+            "Priority": "high" if (top_rsi or top_div) else "default",
         }
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
