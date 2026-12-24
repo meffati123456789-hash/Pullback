@@ -1,6 +1,5 @@
-BYBIT_BASE_URL = "https://api.bybit.com"
-BYBIT_KLINE_PATH = "/v5/market/kline"
-BYBIT_CATEGORY = "linear"
+TOOBIT_BASE_URL = "https://api.toobit.com"
+TOOBIT_KLINES_PATH = "/quote/v1/klines"
 
 TIMEFRAME = "4h"
 TIMEFRAMES = ["15m", "1h", "4h"]
