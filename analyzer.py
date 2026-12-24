@@ -7,10 +7,12 @@ import pandas as pd
 class RsiSignal:
     symbol: str
     timeframe: str
-    side: str
+    side: str          # "LONG" یا "SHORT"
     price: float
     rsi: float
     adx: float
+    trend_strength: str
+    strength_score: float
     divergence: str
     reason: str
 
@@ -46,19 +48,49 @@ def compute_adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int =
     return adx.fillna(0.0)
 
 
-def detect_divergence(df: pd.DataFrame, lookback: int = 3) -> str:
+def classify_trend_strength(adx: float) -> str:
+    if adx >= 50:
+        return "EXTREME"
+    if adx >= 35:
+        return "VERY_STRONG"
+    if adx >= 25:
+        return "STRONG"
+    return "WEAK"
+
+
+def detect_divergence(df: pd.DataFrame, lookback: int = 5) -> str:
     if len(df) < lookback + 2:
         return ""
-    price_now = df["close"].iloc[-1]
-    price_prev = df["close"].iloc[-1 - lookback]
-    rsi_now = df["rsi"].iloc[-1]
-    rsi_prev = df["rsi"].iloc[-1 - lookback]
+    window_price = df["close"].iloc[-lookback - 1 : -1]
+    window_rsi = df["rsi"].iloc[-lookback - 1 : -1]
 
-    if price_now < price_prev and rsi_now > rsi_prev:
+    price_now = float(df["close"].iloc[-1])
+    rsi_now = float(df["rsi"].iloc[-1])
+
+    prev_low_price = float(window_price.min())
+    prev_low_rsi = float(window_rsi.loc[window_price.idxmin()]) if len(window_price) else rsi_now
+
+    prev_high_price = float(window_price.max())
+    prev_high_rsi = float(window_rsi.loc[window_price.idxmax()]) if len(window_price) else rsi_now
+
+    if price_now < prev_low_price and rsi_now > prev_low_rsi:
         return "Bullish Div"
-    if price_now > price_prev and rsi_now < rsi_prev:
+    if price_now > prev_high_price and rsi_now < prev_high_rsi:
         return "Bearish Div"
     return ""
+
+
+def compute_strength_score(rsi: float, adx: float, side: str, divergence: str) -> float:
+    rsi_extreme = abs(rsi - 50.0)
+    adx_component = adx * 0.65
+    div_bonus = 0.0
+    if side == "LONG" and divergence == "Bullish Div":
+        div_bonus = 18.0
+    elif side == "SHORT" and divergence == "Bearish Div":
+        div_bonus = 18.0
+    elif divergence:
+        div_bonus = 5.0
+    return round(rsi_extreme + adx_component + div_bonus, 2)
 
 
 def detect_rsi_extreme(
@@ -90,30 +122,39 @@ def detect_rsi_extreme(
     if adx < adx_min:
         return None
 
-    divergence = detect_divergence(df, lookback=3)
+    divergence = detect_divergence(df, lookback=5)
+    trend_strength = classify_trend_strength(adx)
 
     if rsi <= rsi_oversold:
+        score = compute_strength_score(rsi, adx, "LONG", divergence)
         return RsiSignal(
             symbol=symbol,
             timeframe=timeframe,
-            side="OVERSOLD",
+            side="LONG",
             price=price,
             rsi=rsi,
             adx=adx,
+            trend_strength=trend_strength,
+            strength_score=score,
             divergence=divergence,
-            reason=f"RSI={rsi:.1f} <= {rsi_oversold} + ADX={adx:.1f}" + (f" + {divergence}" if divergence else ""),
+            reason=f"LONG reversal | RSI={rsi:.1f}<= {rsi_oversold} | ADX={adx:.1f} ({trend_strength})"
+            + (f" | {divergence}" if divergence else ""),
         )
 
     if rsi >= rsi_overbought:
+        score = compute_strength_score(rsi, adx, "SHORT", divergence)
         return RsiSignal(
             symbol=symbol,
             timeframe=timeframe,
-            side="OVERBOUGHT",
+            side="SHORT",
             price=price,
             rsi=rsi,
             adx=adx,
+            trend_strength=trend_strength,
+            strength_score=score,
             divergence=divergence,
-            reason=f"RSI={rsi:.1f} >= {rsi_overbought} + ADX={adx:.1f}" + (f" + {divergence}" if divergence else ""),
+            reason=f"SHORT reversal | RSI={rsi:.1f}>= {rsi_overbought} | ADX={adx:.1f} ({trend_strength})"
+            + (f" | {divergence}" if divergence else ""),
         )
 
     return None
