@@ -1,7 +1,8 @@
-name: Toobit Multi-TF RSI
+name: Bybit Multi-TF RSI
 
 on:
   schedule:
+    # دقیقاً هنگام شروع هر کندل 15 دقیقه‌ای (00, 15, 30, 45 UTC)
     - cron: "*/15 * * * *"
   workflow_dispatch:
 
@@ -16,9 +17,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: sent_cache.json
-          key: rsi-sent-cache-${{ github.run_id }}
+          key: bybit-rsi-cache-v1
           restore-keys: |
-            rsi-sent-cache-
+            bybit-rsi-cache-
       - run: pip install -r requirements.txt
       - env:
           NTFY_TOPIC: Pullback
