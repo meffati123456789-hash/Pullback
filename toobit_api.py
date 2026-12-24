@@ -1,6 +1,7 @@
-# toobit_api.py
 import requests
 from config import TOOBIT_BASE_URL, TOOBIT_KLINES_PATH
+
+_SESSION = requests.Session()
 
 
 def symbol_candidates(sym: str) -> list[str]:
@@ -20,12 +21,12 @@ def symbol_candidates(sym: str) -> list[str]:
     return list(dict.fromkeys(candidates))
 
 
-def fetch_klines(sym: str, interval: str = "1h", limit: int = 120) -> list[list[float]]:
+def fetch_klines(sym: str, interval: str = "4h", limit: int = 120) -> list[list[float]]:
     last_error = None
 
     for candidate in symbol_candidates(sym):
         try:
-            resp = requests.get(
+            resp = _SESSION.get(
                 f"{TOOBIT_BASE_URL}{TOOBIT_KLINES_PATH}",
                 params={"symbol": candidate, "interval": interval, "limit": limit},
                 timeout=20,
@@ -64,3 +65,4 @@ def fetch_klines(sym: str, interval: str = "1h", limit: int = 120) -> list[list[
     if last_error is not None:
         raise last_error
     return []
+    
