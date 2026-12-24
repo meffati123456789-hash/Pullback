@@ -7,8 +7,12 @@ import pandas as pd
 class RsiSignal:
     symbol: str
     timeframe: str
-    side: str          # "LONG" یا "SHORT"
+    side: str               # "LONG" یا "SHORT"
     price: float
+    stop_loss: float
+    tp1: float
+    tp2: float
+    rr_tp1: float
     rsi: float
     adx: float
     trend_strength: str
@@ -28,18 +32,21 @@ def compute_rsi(series: pd.Series, period: int = 14) -> pd.Series:
     return rsi.fillna(50.0)
 
 
+def compute_atr(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> pd.Series:
+    tr1 = high - low
+    tr2 = (high - close.shift()).abs()
+    tr3 = (low - close.shift()).abs()
+    tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+    return tr.ewm(alpha=1 / period, min_periods=period, adjust=False).mean().fillna(0.0)
+
+
 def compute_adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> pd.Series:
     plus_dm = high.diff()
     minus_dm = low.diff() * -1
     plus_dm = plus_dm.where((plus_dm > minus_dm) & (plus_dm > 0), 0.0)
     minus_dm = minus_dm.where((minus_dm > plus_dm) & (minus_dm > 0), 0.0)
 
-    tr1 = high - low
-    tr2 = (high - close.shift()).abs()
-    tr3 = (low - close.shift()).abs()
-    tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-
-    atr = tr.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+    atr = compute_atr(high, low, close, period=period)
     safe_atr = atr.replace(0, np.nan)
     plus_di = 100 * (plus_dm.ewm(alpha=1 / period, min_periods=period, adjust=False).mean() / safe_atr)
     minus_di = 100 * (minus_dm.ewm(alpha=1 / period, min_periods=period, adjust=False).mean() / safe_atr)
@@ -99,39 +106,57 @@ def detect_rsi_extreme(
     timeframe: str = "4h",
     rsi_period: int = 14,
     adx_period: int = 14,
+    atr_period: int = 14,
     rsi_oversold: float = 30.0,
     rsi_overbought: float = 70.0,
     adx_min: float = 25.0,
+    sl_atr_mult: float = 1.5,
+    tp1_atr_mult: float = 2.0,
+    tp2_atr_mult: float = 3.5,
 ) -> RsiSignal | None:
-    if not ohlcv or len(ohlcv) < max(rsi_period, adx_period) + 10:
+    min_req = max(rsi_period, adx_period, atr_period) + 10
+    if not ohlcv or len(ohlcv) < min_req:
         return None
 
     df = pd.DataFrame(ohlcv, columns=["timestamp", "open", "high", "low", "close", "volume"])
+    # حذف کندل باز احتمالی
     df = df.iloc[:-1].copy()
-    if len(df) < max(rsi_period, adx_period) + 5:
+    if len(df) < max(rsi_period, adx_period, atr_period) + 5:
         return None
 
     df["rsi"] = compute_rsi(df["close"], period=rsi_period)
     df["adx"] = compute_adx(df["high"], df["low"], df["close"], period=adx_period)
+    df["atr"] = compute_atr(df["high"], df["low"], df["close"], period=atr_period)
 
     curr = df.iloc[-1]
     price = float(curr["close"])
     rsi = float(curr["rsi"])
     adx = float(curr["adx"])
+    atr = float(curr["atr"])
 
-    if adx < adx_min:
+    if price <= 0 or atr <= 0 or adx < adx_min:
         return None
 
     divergence = detect_divergence(df, lookback=5)
     trend_strength = classify_trend_strength(adx)
+    sl_dist = atr * sl_atr_mult
 
     if rsi <= rsi_oversold:
+        stop_loss = max(price - sl_dist, 1e-9)
+        tp1 = price + (atr * tp1_atr_mult)
+        tp2 = price + (atr * tp2_atr_mult)
+        risk = max(price - stop_loss, 1e-9)
+        rr_tp1 = round((tp1 - price) / risk, 2)
         score = compute_strength_score(rsi, adx, "LONG", divergence)
         return RsiSignal(
             symbol=symbol,
             timeframe=timeframe,
             side="LONG",
             price=price,
+            stop_loss=stop_loss,
+            tp1=tp1,
+            tp2=tp2,
+            rr_tp1=rr_tp1,
             rsi=rsi,
             adx=adx,
             trend_strength=trend_strength,
@@ -142,12 +167,21 @@ def detect_rsi_extreme(
         )
 
     if rsi >= rsi_overbought:
+        stop_loss = price + sl_dist
+        tp1 = max(price - (atr * tp1_atr_mult), 1e-9)
+        tp2 = max(price - (atr * tp2_atr_mult), 1e-9)
+        risk = max(stop_loss - price, 1e-9)
+        rr_tp1 = round((price - tp1) / risk, 2)
         score = compute_strength_score(rsi, adx, "SHORT", divergence)
         return RsiSignal(
             symbol=symbol,
             timeframe=timeframe,
             side="SHORT",
             price=price,
+            stop_loss=stop_loss,
+            tp1=tp1,
+            tp2=tp2,
+            rr_tp1=rr_tp1,
             rsi=rsi,
             adx=adx,
             trend_strength=trend_strength,
