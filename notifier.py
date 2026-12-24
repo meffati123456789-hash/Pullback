@@ -34,7 +34,7 @@ def send_notification(
     tag = "chart_with_downwards_trend" if direction == "OVERBOUGHT" else "chart_with_upwards_trend"
 
     text = (
-        f"RSI Extreme Alert\n"
+        f"RSI Extreme Alert (NEW)\n"
         f"{report.get('symbol')} {report.get('interval')}\n"
         f"زمان: {format_ts_utc(report.get('last_candle_time_utc', ''))}\n"
         f"جهت: {signal.get('direction', 'N/A')}\n"
@@ -46,7 +46,7 @@ def send_notification(
     )
 
     headers = {
-        "Title": f"RSI | {symbol} {direction}",
+        "Title": f"RSI NEW | {symbol} {direction}",
         "Tags": tag,
         "Priority": "high",
     }
@@ -101,22 +101,32 @@ class NtfyNotifier:
             return False
         return True
 
-    def send_summary(self, top5: list, divergences: list) -> bool:
-        lines = ["RSI 4H Summary - Top Extremes\n"]
-        for s in top5:
-            div = f" | {s.divergence}" if s.divergence else ""
-            lines.append(f"{s.symbol} | RSI:{s.rsi:.1f} | ADX:{s.adx:.1f} | {s.side}{div}")
+    def send_summary(self, new_signals: list, repeat_signals: list, divergences: list) -> bool:
+        lines = [f"RSI Multi-TF Summary | New: {len(new_signals)} | Repeat: {len(repeat_signals)}\n"]
+
+        if new_signals:
+            lines.append("New Top Extremes:")
+            for s in new_signals[:5]:
+                div = f" | {s.divergence}" if s.divergence else ""
+                lines.append(f"{s.symbol} [{s.timeframe}] | RSI:{s.rsi:.1f} | ADX:{s.adx:.1f} | {s.side}{div}")
+
+        if repeat_signals:
+            lines.append("\nRepeated (No new alert):")
+            for s in repeat_signals[:10]:
+                lines.append(f"{s.symbol} [{s.timeframe}] | RSI:{s.rsi:.1f} | {s.side}")
+            if len(repeat_signals) > 10:
+                lines.append(f"... +{len(repeat_signals) - 10} more repeat")
 
         if divergences:
             lines.append("\nWith Divergence:")
-            for s in divergences:
-                lines.append(f"{s.symbol} | RSI:{s.rsi:.1f} | {s.side} | {s.divergence}")
+            for s in divergences[:5]:
+                lines.append(f"{s.symbol} [{s.timeframe}] | RSI:{s.rsi:.1f} | {s.side} | {s.divergence}")
 
         text = "\n".join(lines)
         headers = {
-            "Title": "RSI Bot - Top 5 + Divergences",
-            "Tags": "chart_with_upwards_trend",
-            "Priority": "high",
+            "Title": f"RSI Bot | New:{len(new_signals)} Rep:{len(repeat_signals)}",
+            "Tags": "hourglass_flowing_sand",
+            "Priority": "default" if not new_signals else "high",
         }
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -129,4 +139,3 @@ class NtfyNotifier:
         except Exception as e:
             print(f"Summary notify failed: {e}")
             return False
-            
