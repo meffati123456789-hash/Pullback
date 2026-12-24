@@ -77,21 +77,29 @@ def run() -> None:
                         if notifier.send_rsi_alert(signal, closed_ts, interval=tf):
                             sent_cache[cache_key] = closed_ts
                             save_cache(sent_cache)
-                            print(f"[NEW] {sym} [{tf}] {signal.side} RSI={signal.rsi:.1f} ADX={signal.adx:.1f}")
+                            print(
+                                f"[NEW] {sym} [{tf}] {signal.side} "
+                                f"Score={signal.strength_score:.1f} RSI={signal.rsi:.1f} ADX={signal.adx:.1f}"
+                            )
                     else:
                         repeat_signals.append(signal)
-                        print(f"[REPEAT] {sym} [{tf}] {signal.side} RSI={signal.rsi:.1f}")
+                        print(f"[REPEAT] {sym} [{tf}] {signal.side} Score={signal.strength_score:.1f}")
             except Exception as exc:
                 print(f"[Error] {sym} [{tf}]: {exc}")
 
-            time.sleep(0.15)
+            time.sleep(0.05)
 
-    if new_signals or repeat_signals:
-        new_signals.sort(key=lambda x: abs(x.rsi - 50), reverse=True)
-        repeat_signals.sort(key=lambda x: abs(x.rsi - 50), reverse=True)
-        divs = [s for s in new_signals if s.divergence]
-        notifier.send_summary(new_signals, repeat_signals, divs)
-        print(f"Summary sent | New: {len(new_signals)} | Repeat: {len(repeat_signals)}")
+    all_ranked = sorted(
+        new_signals + repeat_signals,
+        key=lambda x: x.strength_score,
+        reverse=True,
+    )
+
+    if all_ranked:
+        top5 = all_ranked[:5]
+        divs = [s for s in all_ranked if s.divergence]
+        notifier.send_summary(top5, len(repeat_signals), divs)
+        print(f"Summary sent | Top5 shown | New: {len(new_signals)} | Repeat: {len(repeat_signals)}")
 
 
 if __name__ == "__main__":
