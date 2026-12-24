@@ -17,7 +17,7 @@ from config import (
     TIMEFRAME,
 )
 from notifier import NtfyNotifier
-from bybit_api import fetch_klines
+from toobit_api import fetch_klines
 
 ADX_PERIOD = getattr(config, "ADX_PERIOD", 14)
 ATR_PERIOD = getattr(config, "ATR_PERIOD", 14)
@@ -55,7 +55,7 @@ def run() -> None:
     repeat_count = 0
     messages_sent = 0
 
-    print("Exchange: Bybit | Active symbols:", len(SYMBOLS))
+    print("Exchange: Toobit | Active symbols:", len(SYMBOLS))
     print(f"Timeframes: {TIMEFRAMES} | RSI {RSI_OVERSOLD}/{RSI_OVERBOUGHT} | ADX >= {ADX_MIN}")
 
     for tf in TIMEFRAMES:
@@ -90,13 +90,12 @@ def run() -> None:
             except Exception as exc:
                 print(f"[Error] {sym} [{tf}]: {exc}")
 
-            time.sleep(0.04)
+            time.sleep(0.05)
 
     new_items.sort(key=lambda item: item[0].strength_score, reverse=True)
     top_rsi_items = new_items[:MAX_RSI_ALERTS]
     top_div_items = [item for item in new_items if item[0].divergence][:MAX_DIV_ALERTS]
 
-    # انتخاب یکتا با سقف سخت‌گیرانه
     selected: list[tuple[str, RsiSignal, int]] = []
     seen_keys: set[str] = set()
     for tag, items in [("TOP_RSI", top_rsi_items), ("TOP_DIV", top_div_items)]:
