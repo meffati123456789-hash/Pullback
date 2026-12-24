@@ -31,22 +31,23 @@ def send_notification(
 
     symbol = str(report.get("symbol") or "SIGNAL").replace("\r", " ").replace("\n", " ")
     direction = str(signal.get("direction") or "SIGNAL").replace("\r", " ").replace("\n", " ")
-    tag = "chart_with_downwards_trend" if direction == "OVERBOUGHT" else "chart_with_upwards_trend"
+    tag = "chart_with_downwards_trend" if direction == "SHORT" else "chart_with_upwards_trend"
 
     text = (
-        f"RSI Extreme Alert (NEW)\n"
+        f"RSI Signal (NEW)\n"
         f"{report.get('symbol')} {report.get('interval')}\n"
         f"زمان: {format_ts_utc(report.get('last_candle_time_utc', ''))}\n"
-        f"جهت: {signal.get('direction', 'N/A')}\n"
+        f"سیگنال: {signal.get('direction', 'N/A')}\n"
         f"قیمت: {signal.get('entry', 'N/A')}\n"
         f"RSI(14): {signal.get('rsi', 'N/A')}\n"
-        f"ADX(14): {signal.get('adx', 'N/A')}\n"
+        f"ADX(14): {signal.get('adx', 'N/A')} ({signal.get('trend_strength', '')})\n"
+        f"امتیاز قدرت: {signal.get('score', 'N/A')}\n"
         f"واگرایی: {signal.get('divergence', 'ندارد')}\n"
         f"{signal.get('reason', '')}"
     )
 
     headers = {
-        "Title": f"RSI NEW | {symbol} {direction}",
+        "Title": f"RSI {direction} | {symbol}",
         "Tags": tag,
         "Priority": "high",
     }
@@ -86,6 +87,8 @@ class NtfyNotifier:
                 "entry": format_price(signal.price),
                 "rsi": f"{signal.rsi:.2f}",
                 "adx": f"{signal.adx:.2f}",
+                "trend_strength": signal.trend_strength,
+                "score": f"{signal.strength_score:.1f}",
                 "divergence": signal.divergence or "ندارد",
                 "reason": signal.reason,
             },
@@ -101,32 +104,26 @@ class NtfyNotifier:
             return False
         return True
 
-    def send_summary(self, new_signals: list, repeat_signals: list, divergences: list) -> bool:
-        lines = [f"RSI Multi-TF Summary | New: {len(new_signals)} | Repeat: {len(repeat_signals)}\n"]
+    def send_summary(self, top5: list[RsiSignal], repeat_count: int, divergences: list[RsiSignal]) -> bool:
+        lines = [f"RSI Top 5 Strongest | Repeat(no alert): {repeat_count}\n"]
 
-        if new_signals:
-            lines.append("New Top Extremes:")
-            for s in new_signals[:5]:
-                div = f" | {s.divergence}" if s.divergence else ""
-                lines.append(f"{s.symbol} [{s.timeframe}] | RSI:{s.rsi:.1f} | ADX:{s.adx:.1f} | {s.side}{div}")
-
-        if repeat_signals:
-            lines.append("\nRepeated (No new alert):")
-            for s in repeat_signals[:10]:
-                lines.append(f"{s.symbol} [{s.timeframe}] | RSI:{s.rsi:.1f} | {s.side}")
-            if len(repeat_signals) > 10:
-                lines.append(f"... +{len(repeat_signals) - 10} more repeat")
+        for idx, s in enumerate(top5[:5], start=1):
+            div = f" | {s.divergence}" if s.divergence else ""
+            lines.append(
+                f"{idx}. {s.symbol} [{s.timeframe}] {s.side} | "
+                f"Score:{s.strength_score:.1f} | RSI:{s.rsi:.1f} | ADX:{s.adx:.1f}{div}"
+            )
 
         if divergences:
-            lines.append("\nWith Divergence:")
-            for s in divergences[:5]:
-                lines.append(f"{s.symbol} [{s.timeframe}] | RSI:{s.rsi:.1f} | {s.side} | {s.divergence}")
+            lines.append("\nTop Divergences:")
+            for s in divergences[:3]:
+                lines.append(f"- {s.symbol} [{s.timeframe}] {s.side} | {s.divergence} | Score:{s.strength_score:.1f}")
 
         text = "\n".join(lines)
         headers = {
-            "Title": f"RSI Bot | New:{len(new_signals)} Rep:{len(repeat_signals)}",
-            "Tags": "hourglass_flowing_sand",
-            "Priority": "default" if not new_signals else "high",
+            "Title": f"RSI Top 5 | Rep:{repeat_count}",
+            "Tags": "chart_with_upwards_trend",
+            "Priority": "high" if top5 else "default",
         }
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -139,3 +136,4 @@ class NtfyNotifier:
         except Exception as e:
             print(f"Summary notify failed: {e}")
             return False
+            
