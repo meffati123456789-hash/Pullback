@@ -48,7 +48,7 @@ class NtfyNotifier:
     def send_rsi_alert(self, signal: RsiSignal, candle_ts: int, label: str = "RSI") -> bool:
         tag = "chart_with_downwards_trend" if signal.side == "SHORT" else "chart_with_upwards_trend"
         text = (
-            f"Bybit {signal.symbol} [{signal.timeframe}] ({label})\n"
+            f"Toobit {signal.symbol} [{signal.timeframe}] ({label})\n"
             f"زمان: {format_ts_utc(candle_ts)}\n"
             f"جهت: {signal.side}\n"
             f"ورود: {format_price(signal.price)}\n"
@@ -59,7 +59,7 @@ class NtfyNotifier:
             f"امتیاز: {signal.strength_score:.1f} | واگرایی: {signal.divergence or 'ندارد'}"
         )
         return self._post(
-            title=f"Bybit {signal.side} | {signal.symbol} [{signal.timeframe}]",
+            title=f"Toobit {signal.side} | {signal.symbol} [{signal.timeframe}]",
             text=text,
             tags=tag,
             priority="high",
@@ -71,7 +71,7 @@ class NtfyNotifier:
         top_div: list[RsiSignal],
         repeat_count: int,
     ) -> bool:
-        lines = [f"Bybit Top 2+2 | Repeat(no alert): {repeat_count}\n", "Top 2 RSI:"]
+        lines = [f"Toobit Top 2+2 | Repeat(no alert): {repeat_count}\n", "Top 2 RSI:"]
         if top_rsi:
             for i, s in enumerate(top_rsi[:2], start=1):
                 lines.append(
@@ -92,7 +92,7 @@ class NtfyNotifier:
             lines.append("- None")
 
         return self._post(
-            title=f"Bybit RSI Summary | Rep:{repeat_count}",
+            title=f"Toobit RSI Summary | Rep:{repeat_count}",
             text="\n".join(lines),
             tags="bar_chart",
             priority="default",
