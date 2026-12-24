@@ -44,8 +44,8 @@ def run() -> None:
     notifier = NtfyNotifier(NTFY_SERVER, topic, token)
     sent_cache = load_cache()
 
-    new_signals: list[RsiSignal] = []
-    repeat_signals: list[RsiSignal] = []
+    new_items: list[tuple[RsiSignal, int]] = []
+    repeat_count = 0
 
     print("Active symbols:", len(SYMBOLS))
     print(f"Timeframes: {TIMEFRAMES} | RSI {RSI_OVERSOLD}/{RSI_OVERBOUGHT} | ADX >= {ADX_MIN}")
@@ -73,33 +73,46 @@ def run() -> None:
                 if signal is not None:
                     cache_key = f"{sym}|{tf}|{signal.side}"
                     if sent_cache.get(cache_key) != closed_ts:
-                        new_signals.append(signal)
-                        if notifier.send_rsi_alert(signal, closed_ts, interval=tf):
-                            sent_cache[cache_key] = closed_ts
-                            save_cache(sent_cache)
-                            print(
-                                f"[NEW] {sym} [{tf}] {signal.side} "
-                                f"Score={signal.strength_score:.1f} RSI={signal.rsi:.1f} ADX={signal.adx:.1f}"
-                            )
+                        new_items.append((signal, closed_ts))
                     else:
-                        repeat_signals.append(signal)
-                        print(f"[REPEAT] {sym} [{tf}] {signal.side} Score={signal.strength_score:.1f}")
+                        repeat_count += 1
             except Exception as exc:
                 print(f"[Error] {sym} [{tf}]: {exc}")
 
             time.sleep(0.05)
 
-    all_ranked = sorted(
-        new_signals + repeat_signals,
-        key=lambda x: x.strength_score,
-        reverse=True,
-    )
+    # انتخاب ۲ سیگنال RSI قدرتمند و ۲ واگرایی قدرتمند از بین سیگنال‌های جدید
+    new_items.sort(key=lambda item: item[0].strength_score, reverse=True)
+    top_rsi_items = new_items[:2]
 
-    if all_ranked:
-        top5 = all_ranked[:5]
-        divs = [s for s in all_ranked if s.divergence]
-        notifier.send_summary(top5, len(repeat_signals), divs)
-        print(f"Summary sent | Top5 shown | New: {len(new_signals)} | Repeat: {len(repeat_signals)}")
+    div_items = [item for item in new_items if item[0].divergence]
+    top_div_items = div_items[:2]
+
+    # یکتا کردن برای جلوگیری از ارسال تکراری در یک اجرا
+    selected_map: dict[str, tuple[RsiSignal, int]] = {}
+    for sig, ts in top_rsi_items + top_div_items:
+        key = f"{sig.symbol}|{sig.timeframe}|{sig.side}"
+        selected_map[key] = (sig, ts)
+
+    sent_any = False
+    for key, (sig, ts) in selected_map.items():
+        if notifier.send_rsi_alert(sig, ts, interval=sig.timeframe):
+            sent_cache[key] = ts
+            sent_any = True
+            print(
+                f"[SENT] {sig.symbol} [{sig.timeframe}] {sig.side} "
+                f"Score={sig.strength_score:.1f} RSI={sig.rsi:.1f} ADX={sig.adx:.1f} {sig.divergence}"
+            )
+
+    if sent_any:
+        save_cache(sent_cache)
+
+    top_rsi = [sig for sig, _ in top_rsi_items]
+    top_div = [sig for sig, _ in top_div_items]
+
+    if top_rsi or top_div or repeat_count > 0:
+        notifier.send_summary(top_rsi, top_div, repeat_count)
+        print(f"Summary sent | TopRSI:{len(top_rsi)} | TopDiv:{len(top_div)} | Repeat:{repeat_count}")
 
 
 if __name__ == "__main__":
