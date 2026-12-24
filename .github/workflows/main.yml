@@ -1,8 +1,8 @@
-name: Toobit 4H Pullback
+name: Toobit Multi-TF RSI
 
 on:
   schedule:
-    - cron: "5 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -13,8 +13,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: sent_cache.json
+          key: rsi-sent-cache-${{ github.run_id }}
+          restore-keys: |
+            rsi-sent-cache-
       - run: pip install -r requirements.txt
       - env:
           NTFY_TOPIC: Pullback
           NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
         run: python main.py
+        
