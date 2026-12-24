@@ -2,6 +2,7 @@ TOOBIT_BASE_URL = "https://api.toobit.com"
 TOOBIT_KLINES_PATH = "/quote/v1/klines"
 
 TIMEFRAME = "4h"
+TIMEFRAMES = ["15m", "1h", "4h"]
 CANDLE_LIMIT = 120
 
 RSI_PERIOD = 14
