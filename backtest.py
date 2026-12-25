@@ -1,3 +1,4 @@
+import csv
 from dataclasses import dataclass
 import time
 
@@ -21,7 +22,7 @@ SL_ATR_MULT = getattr(config, "SL_ATR_MULT", 1.5)
 TP1_ATR_MULT = getattr(config, "TP1_ATR_MULT", 2.0)
 TP2_ATR_MULT = getattr(config, "TP2_ATR_MULT", 3.5)
 
-FEE_RATE = 0.0006        # ~0.06% رفت و برگشت تقریبی فیوچرز (قابل تغییر)
+FEE_RATE = 0.0006        # ~0.06% کارمزد تقریبی رفت و برگشت فیوچرز
 HOLD_BARS_MAX = 20     # حداکثر عمر معامله بر حسب کندل
 
 
@@ -53,7 +54,7 @@ def simulate_symbol(
         return []
 
     df = pd.DataFrame(ohlcv, columns=["timestamp", "open", "high", "low", "close", "volume"])
-    # آخرین کندل را اگر باز است کنار بگذارید
+    # کنار گذاشتن کندل باز احتمالی
     df = df.iloc[:-1].reset_index(drop=True)
 
     df["rsi"] = compute_rsi(df["close"], period=RSI_PERIOD)
@@ -175,7 +176,6 @@ def print_report(title: str, trades: list[Trade]) -> None:
     total_pnl = sum(t.pnl_pct for t in trades)
     win_rate = (len(wins) / len(trades)) * 100.0
 
-    # ماکزیمم دراودان تجمعی ساده (جمع درصد معاملات)
     equity = 0.0
     peak = 0.0
     max_dd = 0.0
@@ -186,6 +186,20 @@ def print_report(title: str, trades: list[Trade]) -> None:
 
     print(f"Trades: {len(trades)} | WinRate: {win_rate:.1f}% | PF: {profit_factor:.2f}")
     print(f"Total PnL (sum %): {total_pnl:+.2f}% | MaxDD: -{max_dd:.2f}%")
+
+
+def save_trades_csv(trades: list[Trade], path: str = "backtest_trades.csv") -> None:
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow([
+            "symbol", "tf", "side", "entry", "exit",
+            "sl", "tp1", "tp2", "pnl_pct", "outcome", "div",
+        ])
+        for t in trades:
+            writer.writerow([
+                t.symbol, t.timeframe, t.side, t.entry, t.exit,
+                t.sl, t.tp1, t.tp2, round(t.pnl_pct, 2), t.outcome, t.divergence,
+            ])
 
 
 def run_backtest(timeframe: str = TIMEFRAME, limit: int = 500, max_symbols: int = 25) -> None:
@@ -202,6 +216,9 @@ def run_backtest(timeframe: str = TIMEFRAME, limit: int = 500, max_symbols: int 
     print_report(f"All RSI+ADX Signals ({timeframe}, {len(syms)} syms)", all_trades)
     div_trades = [t for t in all_trades if t.divergence]
     print_report(f"Only Divergence Signals ({timeframe}, {len(syms)} syms)", div_trades)
+
+    save_trades_csv(all_trades, "backtest_trades.csv")
+    print(f"\nSaved {len(all_trades)} trades to backtest_trades.csv")
 
 
 if __name__ == "__main__":
