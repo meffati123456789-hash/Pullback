@@ -1,0 +1,34 @@
+name: Toobit Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      timeframe:
+        description: "Timeframe (15m, 1h, 4h)"
+        required: true
+        default: "4h"
+      limit:
+        description: "Candles limit"
+        required: true
+        default: "500"
+      max_symbols:
+        description: "Number of symbols"
+        required: true
+        default: "25"
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: |
+          python -c "import backtest; backtest.run_backtest(timeframe='${{ inputs.timeframe }}', limit=int('${{ inputs.limit }}'), max_symbols=int('${{ inputs.max_symbols }}'))"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backtest-results-${{ inputs.timeframe }}
+          path: backtest_trades.csv
